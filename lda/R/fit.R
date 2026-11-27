@@ -42,7 +42,8 @@ fit <- function(X,y) {
 
   # Variables selections parts
   if (!is.na(private$select_variable)) {
-    return (private$variable_selection(X,y))
+    var <- private$variable_selection(X,y) #On récupère les variables sélectionnées
+    X <- as.matrix(X[,var])
   }
 
   # Fit part
