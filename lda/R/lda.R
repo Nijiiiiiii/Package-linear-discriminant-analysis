@@ -2,13 +2,9 @@
 #'
 #' R6 class taht implement the Linear Discriminant Analysis (LDA) method
 #'
-#' @examples
-#' mod <- lda$new()
-#' mod$fit(iris[, 1:4], iris$Species)
-#' mod$predict(iris[, 1:4])
 #'
-#' @importFrom R6 R6Class
-#' @export
+@importFrom R6 R6Class
+@export
 #'
 
 lda <- R6::R6Class("Linear Discriminant Analysis",
@@ -24,7 +20,7 @@ lda <- R6::R6Class("Linear Discriminant Analysis",
                       d = NA,
                       encoding = function(){},
                       variable_selection = function(){},
-                      prob = NA,
+                      prob = NA
                     ),
 
                     public = list(
