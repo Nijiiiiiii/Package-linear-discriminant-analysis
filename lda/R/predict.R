@@ -23,6 +23,8 @@
 
 predict = function(X) {
 
+
+
   # Récupération des probabilités calculées par predict_proba().
       probabilities <- self$predict_proba(X)
 

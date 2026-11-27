@@ -18,9 +18,10 @@
 #   - Les variables doivent être dans le même ordre.
 #
 # Calcule interne :
-#   - Calcul des scores discriminants avec private$d(X).
-#   - Transformation des scores en probabilités avec softmax.
-#   - Stabilisation numérique pour éviter les débordements.
+#   - Vérifier que le modèle est entraîné et que les données sont valides.
+#   - Calculer les scores discriminants.
+#   - Transformer les scores en probabilités.
+#   - Retourner la matrice des probabilités.
 #
 # Retour :
 #   Matrice de dimension n x K :
@@ -29,6 +30,10 @@
 
 predict_proba = function(X) {
 
+  # Vérification des données d'entrée à l'aide de la méthode interne check_data()
+  #--- A décommenter pour éviter la duplication de code
+  #private$check_data(X)
+
       # Vérification du modèle entraîné (--methode à ajouter dans fit--)
       if (!is.matrix(private$coef) ||
           anyNA(private$coef) ||
@@ -36,6 +41,7 @@ predict_proba = function(X) {
         stop("The model must be fitted before prediction.")
       }
 
+# --------------------- A ssupprimer et remplacer par la methode check_data() pour éviter la duplication de code ---------------------
       # Vérification du type
       if (!is.matrix(X) && !is.data.frame(X)) {
         stop("X must be a matrix or a data.frame.")
@@ -56,6 +62,7 @@ predict_proba = function(X) {
       if (!all(vapply(as.data.frame(X), is.numeric, logical(1)))) {
         stop("X must contain only numeric variables.")
       }
+#---------------------- Fin de la partie à supprimer et remplacer par la methode check_data() pour éviter la duplication de code ---------------------
 
       # Vérification des noms et de l'ordre des variables
       if (!identical(colnames(X), private$variables)) {

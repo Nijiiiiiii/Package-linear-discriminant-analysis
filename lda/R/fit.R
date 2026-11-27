@@ -24,18 +24,7 @@ Y <- iris$Species
 
 fit <- function(X,y) {
   # Verifications part
-  if (!is.factor(y)) {
-    stop("y must be a factor (please use as.factor(y)).")
-  }
-  if (anyNA(y)) {
-    stop("y contains missing values.")
-  }
-  if (anyNA(X)) {
-    stop("X contains missing values.")
-  }
-  if (nrow(X) != length(y)) {
-    stop("X and y must have the same number of observations.")
-  }
+  private$check_data(X, y)
 
   #Encoding categorial variables part
   X <- private$encoding(X)
@@ -54,7 +43,7 @@ fit <- function(X,y) {
   K <- nlevels(y)
   # Number of individus / factors
   n_k <- table(y)
-  # Prob of each factor
+  # Prob of each factor (prior probabilities)
   pi_k <- n_k/n
   # Avreage of each variable / factor
   xb_k = as.matrix(aggregate(X, list(y), FUN=mean)[,2:(p+1)])
@@ -76,7 +65,7 @@ fit <- function(X,y) {
   private$variables <- colnames(X)
   private$covariance <- W
 
-  # Linear ranking functions
+  # Linear ranking functions 
   private$d <- function(X) {
     nintercept <-  matrix(private$intercept, ncol = dim(X)[1], nrow = length(private$intercept))
     return (nintercept + private$coef %*% t(X))
