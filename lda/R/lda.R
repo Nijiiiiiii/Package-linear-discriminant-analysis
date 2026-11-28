@@ -5,13 +5,19 @@
 #' forward or backward variable selection based on Wilks' lambda.
 #'
 #' @examples
-#' mod <- lda$new()
-#' mod$fit(iris[, 1:4], iris$Species)
-#' mod$predict(iris[, 1:4])
-#' mod$plot("confusion_matrix", iris[, 1:4], iris$Species)
-#' mod$plot("confidence", iris[, 1:4])
+#' mod <- LDA$new(variable_selection = "forward", alpha = 0.001)
+#' mod$fit(iris[1:4],iris$Species)
+#' mod$variables_
+#'
 #' print(mod)
 #' summary(mod)
+#' mod$coef_
+#' mod$covariance_
+#'
+#' mod$predict(iris[1:4])
+#' mod$predict_proba(iris[1:4])
+#'
+#' mod$plot("confusion_matrix", iris[, 1:4], iris$Species)
 #'
 #' @importFrom R6 R6Class
 #' @importFrom stats cov pf aggregate
@@ -32,6 +38,12 @@ LDA <- R6::R6Class(classname = "LDA",
                       classes = NA,
                       variables = NA,
                       all_variables = NA,
+                      variables_input = NA,      # Original variables kept
+                      variables_num = NA,        # Numeric ones
+                      variables_levels = NA,     # Levels of each qualitative variable
+                      variables_reference = NA,  # Removed level of each qualitative variable
+                      variables_dropped = NA,    # Constant qualitative variables removed
+                      variables_origin = NA,
 
                       #methode
                       encoding = NA, #Fonction d'encodage
@@ -53,6 +65,10 @@ LDA <- R6::R6Class(classname = "LDA",
 
                         if (anyNA(X)) {
                           stop("X contains missing values.")
+                        }
+
+                        if (is.null(colnames(X)) || anyDuplicated(colnames(X))) {
+                          stop("'X' must have unique column names.", call. = FALSE)
                         }
 
                         # Vérifications de y si fourni
@@ -90,11 +106,8 @@ LDA <- R6::R6Class(classname = "LDA",
                         private$check_data(X)
 
                         # Is the variables OK
-                        missing_vars <- setdiff(private$variables, colnames(X))
-                        if (length(missing_vars) > 0) {
-                          stop("X is missing variables: ", paste(missing_vars, collapse = ", "))
-                        }
-                        as.matrix(X[, private$variables, drop = FALSE])
+                        Xe <- self$encoding_transform(X)
+                        return(Xe[, private$variables, drop = FALSE])
                       },
 
                       #Some stuff
@@ -199,11 +212,12 @@ LDA <- R6::R6Class(classname = "LDA",
                       #' @param variable_selection Variable selection method: \code{NA} (none),
                       #'   \code{"forward"} or \code{"backward"}.
                       #' @param encoding Encoding method for categorical variables
-                      #'   (\code{"OHE"} or \code{"DISCRIM"}).
+                      #'   (\code{"OHE"} or \code{"DISQUAL"}).
                       #' @param alpha Significance level of the partial F test used for
                       #'   variable selection.
                       #' @return A new \code{lda} object.
                       initialize = function(variable_selection = NA, encoding = "OHE", alpha = 0.05) {
+                        encoding <- match.arg(encoding, c("OHE", "DISQUAL"))
                         if (!is.na(variable_selection) &&
                             !variable_selection %in% c("forward", "backward")) {
                           stop("variable_selection must be NA, 'forward' or 'backward'.")
@@ -217,17 +231,19 @@ LDA <- R6::R6Class(classname = "LDA",
                       #' Fit the model.
                       #' @param X A data.frame or matrix of explanatory variables.
                       #' @param y A factor with the class of each observation.
+                      #' @param reference Optional named list giving the reference level (the level
+                      #'   removed by the encoding) of qualitative variables, for example
+                      #'   \code{list(type = "flat")}. By default the first level is used.
                       #' @return The object itself (invisibly), so calls can be chained.
-                      fit = function(X,y) {
+                      fit = function(X,y, reference = NULL) {
                         # Verifications part
                         private$check_data(X, y)
 
                         y <- droplevels(y)
-                        X <- as.matrix(X)
                         private$all_variables <- colnames(X)
 
                         #Encoding categorial variables part
-                        #X <- private$encoding(X)
+                        X <- self$encoding_fittransform(X, reference)
 
                         # Variables selections parts
                         if (!is.na(private$selection_method)) {
@@ -501,7 +517,173 @@ LDA <- R6::R6Class(classname = "LDA",
                           functions = functions,
                           covariance = private$covariance
                         ))
+                      },
+
+                      #' @description
+                      #' Learn the encoding of the qualitative variables (levels and reference
+                      #' levels). Called by \code{fit}.
+                      #' @param X A data.frame or matrix of explanatory variables.
+                      #' @param reference Optional named list giving the reference level of
+                      #'   qualitative variables, for example \code{list(type = "flat")}.
+                      #' @return \code{NULL}, invisibly.
+                      encoding_fit = function(X, reference = NULL) {
+                        method <- match.arg(private$encoding_method, c("OHE", "DISQUAL"))
+                        if (method == "DISQUAL") {
+                          stop("Encoding 'DISQUAL' is not implemented yet. Please use 'OHE'.",
+                               call. = FALSE)
+                        }
+
+                        private$check_data(X)
+                        if (is.matrix(X)) X <- as.data.frame(X)
+
+                        # A column is qualitative if it is not numeric
+                        is_quali <- vapply(X, function(col) !is.numeric(col), logical(1))
+
+                        levels_list <- list()      # levels of each qualitative variable
+                        reference_list <- list()   # level removed for each qualitative variable
+                        dropped <- character(0)    # constant qualitative variables
+
+                        for (v in names(X)[is_quali]) {
+                          f <- as.factor(X[[v]])
+                          lv <- levels(droplevels(f))
+
+                          # Only one level: useless, and it breaks the matrix
+                          if (length(lv) < 2) {
+                            dropped <- c(dropped, v)
+                            next
+                          }
+
+                          # Reference level: given by the user, or the first one
+                          ref <- if (!is.null(reference[[v]])) as.character(reference[[v]]) else lv[1]
+                          if (!ref %in% lv) {
+                            stop(sprintf("Reference level '%s' not found in variable '%s'.", ref, v),
+                                 call. = FALSE)
+                          }
+
+                          levels_list[[v]] <- lv
+                          reference_list[[v]] <- ref
+                        }
+
+                        if (length(dropped) > 0) {
+                          warning("Constant qualitative variable(s) removed: ",
+                                  paste(dropped, collapse = ", "), call. = FALSE)
+                        }
+
+                        # Save everything needed to redo the same encoding later
+                        kept_vars <- setdiff(names(X), dropped)
+                        private$variables_input <- kept_vars                       # original variables kept
+                        private$variables_num <- kept_vars[!kept_vars %in% names(levels_list)]
+                        private$variables_levels <- levels_list
+                        private$variables_reference <- reference_list
+                        private$variables_dropped <- dropped
+
+                        # All encoded columns (before variable selection)
+                        private$all_variables <- colnames(self$encoding_transform(X))
+
+                        # Original variable of each encoded column
+                        private$variables_origin <- self$encoding_origin()
+
+                        invisible(NULL)
+                      },
+
+                      #' @description
+                      #' Apply the encoding learned by \code{fit} to new data.
+                      #' @param X A data.frame or matrix with the same variables as in \code{fit}.
+                      #' @return A numeric matrix with one column per numeric variable and one
+                      #'   0/1 column per non-reference level of each qualitative variable.
+                      encoding_transform = function(X) {
+                        if (is.matrix(X)) X <- as.data.frame(X)
+                        if (!is.data.frame(X)) {
+                          stop("'X' must be a data frame or a matrix.", call. = FALSE)
+                        }
+                        if (anyNA(private$variables_input)) {
+                          stop("The encoding has not been learned yet: call fit() first.", call. = FALSE)
+                        }
+
+                        # Every variable from fit() must be present
+                        missing_cols <- setdiff(private$variables_input, names(X))
+                        if (length(missing_cols) > 0) {
+                          stop("Missing variable(s) in the data: ",
+                               paste(missing_cols, collapse = ", "), call. = FALSE)
+                        }
+
+                        n <- nrow(X)
+                        blocks <- list()
+
+                        for (v in private$variables_input) {
+                          col <- X[[v]]
+
+                          if (v %in% private$variables_num) {
+                            # Numeric: keep it, just check the type
+                            if (!is.numeric(col)) {
+                              stop(sprintf("Variable '%s' must be numeric (it was numeric in fit()).",
+                                           v), call. = FALSE)
+                            }
+                            m <- matrix(as.numeric(col), ncol = 1, dimnames = list(NULL, v))
+
+                          } else {
+                            # Qualitative: one 0/1 column per level, except the reference
+                            col <- as.character(col)
+                            if (anyNA(col)) {
+                              stop(sprintf("Variable '%s' contains missing values.", v), call. = FALSE)
+                            }
+
+                            lv <- private$variables_levels[[v]]
+
+                            # A new level cannot be encoded
+                            new_levels <- setdiff(unique(col), lv)
+                            if (length(new_levels) > 0) {
+                              stop(sprintf("Variable '%s' has unknown level(s): %s. Known levels: %s.",
+                                           v, paste(new_levels, collapse = ", "),
+                                           paste(lv, collapse = ", ")),
+                                   call. = FALSE)
+                            }
+
+                            kept_levels <- setdiff(lv, private$variables_reference[[v]])
+                            m <- vapply(kept_levels, function(l) as.numeric(col == l), numeric(n))
+                            m <- matrix(m, nrow = n,
+                                        dimnames = list(NULL, paste0(v, "_", kept_levels)))
+                          }
+
+                          blocks[[v]] <- m
+                        }
+
+                        # Glue all the columns together
+                        out <- do.call(cbind, unname(blocks))
+                        if (is.null(out)) out <- matrix(numeric(0), nrow = n, ncol = 0)
+                        rownames(out) <- rownames(X)
+                        out
+                      },
+
+                      #' @description
+                      #' Learn the encoding and apply it to the training data.
+                      #' @param X A data.frame or matrix of explanatory variables.
+                      #' @param reference Optional named list of reference levels (see
+                      #'   \code{encoding_fit}).
+                      #' @return A numeric matrix of encoded variables.
+                      encoding_fittransform = function(X, reference = NULL) {
+                        self$encoding_fit(X, reference)
+                        return (self$encoding_transform(X))
+                      },
+
+                      #' @description
+                      #' Give the original variable of each encoded column.
+                      #' @return A named character vector: the names are the encoded columns,
+                      #'   the values are the original variables.
+                      encoding_origin = function() {
+                        origin <- character(0)
+                        for (v in private$variables_input) {
+                          if (v %in% private$variables_num) {
+                            origin[v] <- v
+                          } else {
+                            kept_levels <- setdiff(private$variables_levels[[v]],
+                                                   private$variables_reference[[v]])
+                            origin[paste0(v, "_", kept_levels)] <- v
+                          }
+                        }
+                        return (origin)
                       }
+
                     ),
                    #Getter
                    active = list(
@@ -518,6 +700,9 @@ LDA <- R6::R6Class(classname = "LDA",
                      #'@field inv_covariance_ Inverse of the pooled within-class covariance
                      #'   matrix (p x p).
                      inv_covariance_ = function() return(private$inv_covariance),
+
+                     #'@field variables_ variables of the model
+                     variables_ = function() return(private$variables),
 
                      #'@field parameters_ List with the parameters of the model:
                      #'   the variable selection method and the encoding method.

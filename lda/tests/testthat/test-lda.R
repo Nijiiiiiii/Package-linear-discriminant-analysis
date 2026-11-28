@@ -56,7 +56,7 @@ test_that("predict handles column order and detects missing variables", {
   expect_equal(mod$predict(X[, c(2, 1, 3, 4)]), mod$predict(X))
 
   # A missing variable is an error
-  expect_error(mod$predict(X[, 1:3]), "missing variables")
+  expect_error(mod$predict(X[, 1:3]), "Missing variable")   # was "missing variables"
 })
 
 # ---------------------------------------------------------------
@@ -320,4 +320,33 @@ test_that("summary() works as an S3 method on an LDA object", {
   mod <- LDA$new()
   mod$fit(X, y)
   expect_output(summary(mod), "Classification functions")
+})
+
+test_that("qualitative variables are encoded (OHE)", {
+  df <- data.frame(
+    x1 = c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
+    type = rep(c("flat", "house", "villa"), 4)
+  )
+  yy <- factor(rep(c("a", "b"), each = 6))
+
+  mod <- LDA$new()
+  mod$fit(df, yy)
+  expect_equal(colnames(mod$coef_), c("x1", "type_house", "type_villa"))
+  expect_s3_class(mod$predict(df), "factor")
+
+  # Unknown level
+  df_new <- df
+  df_new$type[1] <- "castle"
+  expect_error(mod$predict(df_new), "unknown level")
+
+  # Missing variable
+  expect_error(mod$predict(df["x1"]), "Missing variable")
+})
+
+test_that("reference level can be chosen", {
+  df <- data.frame(x1 = 1:12, type = rep(c("flat", "house", "villa"), 4))
+  yy <- factor(rep(c("a", "b"), each = 6))
+  mod <- LDA$new()
+  mod$fit(df, yy, reference = list(type = "villa"))
+  expect_equal(colnames(mod$coef_), c("x1", "type_flat", "type_house"))
 })

@@ -8,11 +8,19 @@ R6 class implementing a linear discriminant analysis (LDA), with optional
 forward or backward variable selection based on Wilks' lambda.
 }
 \examples{
-mod <- lda$new()
-mod$fit(iris[, 1:4], iris$Species)
-mod$predict(iris[, 1:4])
+mod <- LDA$new(variable_selection = "forward", alpha = 0.001)
+mod$fit(iris[1:4],iris$Species)
+mod$variables_
+
+print(mod)
+summary(mod)
+mod$coef_
+mod$covariance_
+
+mod$predict(iris[1:4])
+mod$predict_proba(iris[1:4])
+
 mod$plot("confusion_matrix", iris[, 1:4], iris$Species)
-mod$plot("confidence", iris[, 1:4])
 
 }
 \section{Active bindings}{
@@ -27,6 +35,8 @@ mod$plot("confidence", iris[, 1:4])
 
     \item{\code{inv_covariance_}}{Inverse of the pooled within-class covariance
 matrix (p x p).}
+
+    \item{\code{variables_}}{variables of the model}
 
     \item{\code{parameters_}}{List with the parameters of the model:
 the variable selection method and the encoding method.}
@@ -44,6 +54,10 @@ the variable selection method and the encoding method.}
     \item \href{#method-LDA-plot}{\code{LDA$plot()}}
     \item \href{#method-LDA-print}{\code{LDA$print()}}
     \item \href{#method-LDA-summary}{\code{LDA$summary()}}
+    \item \href{#method-LDA-encoding_fit}{\code{LDA$encoding_fit()}}
+    \item \href{#method-LDA-encoding_transform}{\code{LDA$encoding_transform()}}
+    \item \href{#method-LDA-encoding_fittransform}{\code{LDA$encoding_fittransform()}}
+    \item \href{#method-LDA-encoding_origin}{\code{LDA$encoding_origin()}}
     \item \href{#method-LDA-clone}{\code{LDA$clone()}}
   }
 }
@@ -63,7 +77,7 @@ the variable selection method and the encoding method.}
       \item{\code{variable_selection}}{Variable selection method: \code{NA} (none),
 \code{"forward"} or \code{"backward"}.}
       \item{\code{encoding}}{Encoding method for categorical variables
-(\code{"OHE"} or \code{"DISCRIM"}).}
+(\code{"OHE"} or \code{"DISQUAL"}).}
       \item{\code{alpha}}{Significance level of the partial F test used for
 variable selection.}
     }
@@ -81,7 +95,7 @@ variable selection.}
   Fit the model.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{LDA$fit(X, y)}
+    \preformatted{LDA$fit(X, y, reference = NULL)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -89,6 +103,9 @@ variable selection.}
     \describe{
       \item{\code{X}}{A data.frame or matrix of explanatory variables.}
       \item{\code{y}}{A factor with the class of each observation.}
+      \item{\code{reference}}{Optional named list giving the reference level (the level
+removed by the encoding) of qualitative variables, for example
+\code{list(type = "flat")}. By default the first level is used.}
     }
     \if{html}{\out{</div>}}
   }
@@ -242,6 +259,94 @@ covariance matrix.
   }
   \subsection{Returns}{
     A list with the displayed elements (invisibly).
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LDA-encoding_fit"></a>}}
+\if{latex}{\out{\hypertarget{method-LDA-encoding_fit}{}}}
+\subsection{\code{LDA$encoding_fit()}}{
+  Learn the encoding of the qualitative variables (levels and reference
+levels). Called by \code{fit}.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LDA$encoding_fit(X, reference = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{X}}{A data.frame or matrix of explanatory variables.}
+      \item{\code{reference}}{Optional named list giving the reference level of
+qualitative variables, for example \code{list(type = "flat")}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    \code{NULL}, invisibly.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LDA-encoding_transform"></a>}}
+\if{latex}{\out{\hypertarget{method-LDA-encoding_transform}{}}}
+\subsection{\code{LDA$encoding_transform()}}{
+  Apply the encoding learned by \code{fit} to new data.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LDA$encoding_transform(X)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{X}}{A data.frame or matrix with the same variables as in \code{fit}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A numeric matrix with one column per numeric variable and one
+  0/1 column per non-reference level of each qualitative variable.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LDA-encoding_fittransform"></a>}}
+\if{latex}{\out{\hypertarget{method-LDA-encoding_fittransform}{}}}
+\subsection{\code{LDA$encoding_fittransform()}}{
+  Learn the encoding and apply it to the training data.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LDA$encoding_fittransform(X, reference = NULL)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{X}}{A data.frame or matrix of explanatory variables.}
+      \item{\code{reference}}{Optional named list of reference levels (see
+\code{encoding_fit}).}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A numeric matrix of encoded variables.
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LDA-encoding_origin"></a>}}
+\if{latex}{\out{\hypertarget{method-LDA-encoding_origin}{}}}
+\subsection{\code{LDA$encoding_origin()}}{
+  Give the original variable of each encoded column.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LDA$encoding_origin()}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A named character vector: the names are the encoded columns,
+  the values are the original variables.
   }
 }
 
