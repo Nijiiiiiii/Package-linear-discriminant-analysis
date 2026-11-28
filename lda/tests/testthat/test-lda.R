@@ -122,14 +122,14 @@ test_that("predicted class is the class of maximal probability", {
 })
 
 # ---------------------------------------------------------------
-# Comparison with MASS::LDA
+# Comparison with MASS::lda
 # ---------------------------------------------------------------
-test_that("results match MASS::LDA", {
+test_that("results match MASS::lda", {
   skip_if_not_installed("MASS")
 
   mod <- LDA$new()
   mod$fit(X, y)
-  ref <- MASS::LDA(Species ~ ., data = iris)
+  ref <- MASS::lda(Species ~ ., data = iris)
   pred_ref <- predict(ref)
 
   expect_equal(mod$predict(X), pred_ref$class, ignore_attr = TRUE)
@@ -207,4 +207,117 @@ test_that("plot returns ggplot objects", {
   expect_s3_class(mod$plot("confidence", X[1:10, ]), "ggplot")
   expect_error(mod$plot("confusion_matrix", X))   # y is missing
   expect_error(mod$plot("unknown", X))
+})
+
+# ---------------------------------------------------------------
+# print
+# ---------------------------------------------------------------
+test_that("print works before and after fit", {
+  mod <- LDA$new()
+  expect_output(mod$print(), "not fitted")
+
+  mod$fit(X, y)
+  expect_output(mod$print(), "Selected variables")
+  expect_output(mod$print(), "Coefficients")
+  expect_output(mod$print(), "setosa")
+})
+
+test_that("print returns the object invisibly", {
+  mod <- LDA$new()
+  mod$fit(X, y)
+  capture.output(res <- withVisible(mod$print()))
+  expect_false(res$visible)
+  expect_identical(res$value, mod)
+})
+
+test_that("print shows only the selected variables", {
+  mod <- LDA$new(variable_selection = "forward", alpha = 0.05)
+  mod$fit(X, y)
+  out <- paste(capture.output(mod$print()), collapse = "\n")
+  for (v in colnames(mod$coef_)) {
+    expect_match(out, v, fixed = TRUE)
+  }
+})
+
+# ---------------------------------------------------------------
+# summary
+# ---------------------------------------------------------------
+test_that("summary fails before fit", {
+  mod <- LDA$new()
+  expect_error(mod$summary(), "fitted")
+})
+
+test_that("summary prints the expected sections", {
+  mod <- LDA$new()
+  mod$fit(X, y)
+  expect_output(mod$summary(), "Prior probabilities")
+  expect_output(mod$summary(), "Class means")
+  expect_output(mod$summary(), "Classification functions")
+  expect_output(mod$summary(), "Pooled within-class covariance matrix")
+})
+
+test_that("summary returns the displayed elements invisibly", {
+  mod <- LDA$new()
+  mod$fit(X, y)
+
+  capture.output(res <- withVisible(mod$summary()))
+  expect_false(res$visible)
+
+  out <- res$value
+  expect_type(out, "list")
+  expect_equal(dim(out$means), c(3, 4))
+  expect_equal(dim(out$functions), c(3, 5))          # intercept + 4 variables
+  expect_equal(colnames(out$functions)[1], "Intercept")
+  expect_equal(dim(out$covariance), c(4, 4))
+})
+
+test_that("summary recovers the class means", {
+  mod <- LDA$new()
+  mod$fit(X, y)
+  capture.output(res <- mod$summary())
+
+  for (k in levels(y)) {
+    expect_equal(unname(res$means[k, ]),
+                 unname(colMeans(X[y == k, ])),
+                 tolerance = 1e-8)
+  }
+})
+
+test_that("summary recovers the priors (balanced classes)", {
+  mod <- LDA$new()
+  mod$fit(X, y)
+  capture.output(res <- mod$summary())
+
+  expect_equal(names(res$priors), levels(y))
+  expect_equal(unname(res$priors), rep(1/3, 3), tolerance = 1e-8)
+})
+
+test_that("summary recovers the priors (unbalanced classes)", {
+  idx <- c(1:50, 51:80, 101:110)           # 50 / 30 / 10 observations
+  mod <- LDA$new()
+  mod$fit(X[idx, ], y[idx])
+  capture.output(res <- mod$summary())
+
+  expect_equal(unname(res$priors), c(50, 30, 10) / 90, tolerance = 1e-8)
+})
+
+test_that("summary reports used and removed variables", {
+  mod <- LDA$new()
+  mod$fit(X, y)
+  capture.output(res <- mod$summary())
+  expect_equal(res$variables_used, colnames(X))
+  expect_length(res$variables_removed, 0)
+
+  mod2 <- LDA$new(variable_selection = "forward", alpha = 0.001)
+  mod2$fit(X, y)
+  capture.output(res2 <- mod2$summary())
+  expect_equal(res2$variables_used, colnames(mod2$coef_))
+  expect_setequal(c(res2$variables_used, res2$variables_removed), colnames(X))
+  expect_equal(res2$selection_method, "forward")
+})
+
+test_that("summary() works as an S3 method on an LDA object", {
+  mod <- LDA$new()
+  mod$fit(X, y)
+  expect_output(summary(mod), "Classification functions")
 })

@@ -422,7 +422,7 @@ LDA <- R6::R6Class(classname = "LDA",
                       },
 
                       #score = function(X,y,metric="accuracy"){},
-                      #print = function(){}, #Présentation de l'objet succinte
+
                       #' @description
                       #' Print the selected variables and the coefficient matrix.
                       #' @param ... Not used.
@@ -438,9 +438,66 @@ LDA <- R6::R6Class(classname = "LDA",
                         base::print(private$coef)   # was: print(private$coef)
 
                         invisible(self)
-                      }
+                      },
 
-                      #summary = function(){}, #Présentation détaillé de l'objet
+                      #' @description
+                      #' Print a detailed summary of the fitted model: variables, prior
+                      #' probabilities, class means, classification functions and pooled
+                      #' covariance matrix.
+                      #' @param digits Number of digits used for the display.
+                      #' @param ... Not used.
+                      #' @return A list with the displayed elements (invisibly).
+                      summary = function(digits = 4, ...) {
+                        if (!is.matrix(private$coef)) {
+                          stop("The model must be fitted before calling summary().")
+                        }
+
+                        sel <- if (is.na(private$selection_method)) {
+                          "none"
+                        } else {
+                          paste0(private$selection_method, " (alpha = ", private$alpha, ")")
+                        }
+                        removed <- setdiff(private$all_variables, private$variables)
+
+                        # Class means and priors, recovered from the stored parameters
+                        means <- private$coef %*% private$covariance
+                        priors <- exp(private$intercept + 0.5 * rowSums(private$coef * means))
+                        names(priors) <- private$classes
+                        functions <- cbind(Intercept = private$intercept, private$coef)
+
+                        cat("Linear Discriminant Analysis: summary\n")
+                        cat("=====================================\n")
+                        cat("Variable selection :", sel, "\n")
+                        cat("Variables used     :", paste(private$variables, collapse = ", "), "\n")
+                        if (length(removed) > 0) {
+                          cat("Variables removed  :", paste(removed, collapse = ", "), "\n")
+                        }
+
+                        cat("\nPrior probabilities\n")
+                        base::print(round(priors, digits))
+
+                        cat("\nClass means\n")
+                        base::print(round(means, digits))
+
+                        cat("\nClassification functions (intercept and coefficients)\n")
+                        base::print(round(functions, digits))
+                        cat("A new observation is assigned to the class with the highest score:\n")
+                        cat("  score = intercept + sum(coefficient * variable)\n")
+
+                        cat("\nPooled within-class covariance matrix\n")
+                        base::print(round(private$covariance, digits))
+
+                        invisible(list(
+                          selection_method = private$selection_method,
+                          alpha = private$alpha,
+                          variables_used = private$variables,
+                          variables_removed = removed,
+                          priors = priors,
+                          means = means,
+                          functions = functions,
+                          covariance = private$covariance
+                        ))
+                      }
                     ),
                    #Getter
                    active = list(
