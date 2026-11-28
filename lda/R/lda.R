@@ -10,6 +10,8 @@
 #' mod$predict(iris[, 1:4])
 #' mod$plot("confusion_matrix", iris[, 1:4], iris$Species)
 #' mod$plot("confidence", iris[, 1:4])
+#' print(mod)
+#' summary(mod)
 #'
 #' @importFrom R6 R6Class
 #' @importFrom stats cov pf aggregate
@@ -35,7 +37,7 @@ LDA <- R6::R6Class(classname = "LDA",
                       encoding = NA, #Fonction d'encodage
                       d = NA,
 
-                      check_data = function(X, y = NULL) {
+                      check_data = function(X, y = NULL, skip_unique_y = FALSE) {
                         # Vérifications de X
                         if (!is.data.frame(X) && !is.matrix(X)) {
                           stop("X must be a matrix or a data.frame.")
@@ -68,8 +70,10 @@ LDA <- R6::R6Class(classname = "LDA",
                             stop("X and y must have the same number of observations.")
                           }
 
-                          if (nlevels(droplevels(y)) < 2) {
-                            stop("y must contain at least two classes.")
+                          if (!skip_unique_y) {
+                            if (nlevels(droplevels(y)) < 2) {
+                              stop("y must contain at least two classes.")
+                            }
                           }
                         }
                       },
@@ -338,7 +342,7 @@ LDA <- R6::R6Class(classname = "LDA",
                         # Confusion matrix
                         if (type == "confusion_matrix") {
                           if (is.null(y)) stop("y is required for the confusion matrix.")
-                          private$check_data(X, y)
+                          private$check_data(X, y, TRUE)
 
                           cm_df <- as.data.frame(table(Actual = y, Predicted = self$predict(X)))
 
