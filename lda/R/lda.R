@@ -17,7 +17,7 @@
 #' @export
 #'
 
-lda <- R6::R6Class(classname = "lda",
+LDA <- R6::R6Class(classname = "LDA",
                     private = list(
                       #attribut
                       alpha = NA,
@@ -29,10 +29,12 @@ lda <- R6::R6Class(classname = "lda",
                       encoding_method = NA,
                       classes = NA,
                       variables = NA,
+                      all_variables = NA,
 
                       #methode
                       encoding = NA, #Fonction d'encodage
                       d = NA,
+
                       check_data = function(X, y = NULL) {
                         # Vérifications de X
                         if (!is.data.frame(X) && !is.matrix(X)) {
@@ -71,6 +73,7 @@ lda <- R6::R6Class(classname = "lda",
                           }
                         }
                       },
+
                       check_predict = function(X) {
                         # Is the model existing ?
                         if (!is.matrix(private$coef) ||
@@ -217,6 +220,7 @@ lda <- R6::R6Class(classname = "lda",
 
                         y <- droplevels(y)
                         X <- as.matrix(X)
+                        private$all_variables <- colnames(X)
 
                         #Encoding categorial variables part
                         #X <- private$encoding(X)
@@ -415,9 +419,27 @@ lda <- R6::R6Class(classname = "lda",
                             fill = "Predicted class"
                           ) +
                           ggplot2::theme_minimal()
-                      }
+                      },
+
                       #score = function(X,y,metric="accuracy"){},
                       #print = function(){}, #Présentation de l'objet succinte
+                      #' @description
+                      #' Print the selected variables and the coefficient matrix.
+                      #' @param ... Not used.
+                      #' @return The object itself (invisibly).
+                      print = function(...) {
+                        if (!is.matrix(private$coef)) {
+                          cat("Linear Discriminant Analysis (not fitted)\n")
+                          return(invisible(self))
+                        }
+
+                        cat("Selected variables:", paste(private$variables, collapse = ", "), "\n\n")
+                        cat("Coefficients:\n")
+                        base::print(private$coef)   # was: print(private$coef)
+
+                        invisible(self)
+                      }
+
                       #summary = function(){}, #Présentation détaillé de l'objet
                     ),
                    #Getter

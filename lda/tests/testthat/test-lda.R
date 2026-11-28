@@ -1,5 +1,5 @@
-# tests/testthat/test-lda.R
-# Unit tests for the lda R6 class, using the iris dataset.
+# tests/testthat/test-LDA.R
+# Unit tests for the LDA R6 class, using the iris dataset.
 
 X <- iris[, 1:4]
 y <- iris$Species
@@ -8,20 +8,20 @@ y <- iris$Species
 # Constructor
 # ---------------------------------------------------------------
 test_that("constructor stores parameters", {
-  mod <- lda$new(variable_selection = "forward", alpha = 0.01)
-  expect_s3_class(mod, "lda")
+  mod <- LDA$new(variable_selection = "forward", alpha = 0.01)
+  expect_s3_class(mod, "LDA")
   expect_equal(mod$parameters_$selection_variable, "forward")
 })
 
 test_that("constructor rejects an unknown selection method", {
-  expect_error(lda$new(variable_selection = "random"))
+  expect_error(LDA$new(variable_selection = "random"))
 })
 
 # ---------------------------------------------------------------
 # Input checks
 # ---------------------------------------------------------------
 test_that("fit rejects invalid inputs", {
-  mod <- lda$new()
+  mod <- LDA$new()
 
   # y is not a factor
   expect_error(mod$fit(X, as.character(y)), "factor")
@@ -44,12 +44,12 @@ test_that("fit rejects invalid inputs", {
 })
 
 test_that("predict fails before fit", {
-  mod <- lda$new()
+  mod <- LDA$new()
   expect_error(mod$predict(X), "fitted")
 })
 
 test_that("predict handles column order and detects missing variables", {
-  mod <- lda$new()
+  mod <- LDA$new()
   mod$fit(X, y)
 
   # Reordered columns give the same predictions
@@ -63,7 +63,7 @@ test_that("predict handles column order and detects missing variables", {
 # Fit: shapes and names
 # ---------------------------------------------------------------
 test_that("fit returns the object invisibly and stores parameters", {
-  mod <- lda$new()
+  mod <- LDA$new()
   expect_invisible(mod$fit(X, y))
 
   expect_equal(dim(mod$coef_), c(3, 4))
@@ -79,7 +79,7 @@ test_that("fit returns the object invisibly and stores parameters", {
 # Predictions
 # ---------------------------------------------------------------
 test_that("predict returns a factor with the training levels", {
-  mod <- lda$new()
+  mod <- LDA$new()
   mod$fit(X, y)
   pred <- mod$predict(X)
 
@@ -89,13 +89,13 @@ test_that("predict returns a factor with the training levels", {
 })
 
 test_that("accuracy on iris is high", {
-  mod <- lda$new()
+  mod <- LDA$new()
   mod$fit(X, y)
   expect_gt(mean(mod$predict(X) == y), 0.95)
 })
 
 test_that("predict works with a single observation", {
-  mod <- lda$new()
+  mod <- LDA$new()
   mod$fit(X, y)
   pred <- mod$predict(X[1, , drop = FALSE])
   expect_length(pred, 1)
@@ -103,7 +103,7 @@ test_that("predict works with a single observation", {
 })
 
 test_that("predict_proba returns valid probabilities (K x n)", {
-  mod <- lda$new()
+  mod <- LDA$new()
   mod$fit(X, y)
   P <- mod$predict_proba(X)
 
@@ -114,7 +114,7 @@ test_that("predict_proba returns valid probabilities (K x n)", {
 })
 
 test_that("predicted class is the class of maximal probability", {
-  mod <- lda$new()
+  mod <- LDA$new()
   mod$fit(X, y)
   P <- mod$predict_proba(X)
   from_proba <- factor(rownames(P)[apply(P, 2, which.max)], levels = levels(y))
@@ -122,14 +122,14 @@ test_that("predicted class is the class of maximal probability", {
 })
 
 # ---------------------------------------------------------------
-# Comparison with MASS::lda
+# Comparison with MASS::LDA
 # ---------------------------------------------------------------
-test_that("results match MASS::lda", {
+test_that("results match MASS::LDA", {
   skip_if_not_installed("MASS")
 
-  mod <- lda$new()
+  mod <- LDA$new()
   mod$fit(X, y)
-  ref <- MASS::lda(Species ~ ., data = iris)
+  ref <- MASS::LDA(Species ~ ., data = iris)
   pred_ref <- predict(ref)
 
   expect_equal(mod$predict(X), pred_ref$class, ignore_attr = TRUE)
@@ -141,7 +141,7 @@ test_that("results match MASS::lda", {
 # Variable selection
 # ---------------------------------------------------------------
 test_that("variable_selection returns existing variable names", {
-  mod <- lda$new()
+  mod <- LDA$new()
   Xm <- as.matrix(X)
 
   fwd <- mod$variable_selection(Xm, y, alpha = 0.05, method = "forward")
@@ -156,13 +156,13 @@ test_that("variable_selection returns existing variable names", {
 })
 
 test_that("variable_selection rejects an unknown method", {
-  mod <- lda$new()
+  mod <- LDA$new()
   expect_error(mod$variable_selection(as.matrix(X), y, alpha = 0.05,
                                       method = "random"))
 })
 
 test_that("a more permissive alpha keeps at least as many variables (forward)", {
-  mod <- lda$new()
+  mod <- LDA$new()
   Xm <- as.matrix(X)
   strict <- mod$variable_selection(Xm, y, alpha = 0.001, method = "forward")
   loose  <- mod$variable_selection(Xm, y, alpha = 0.20,  method = "forward")
@@ -170,7 +170,7 @@ test_that("a more permissive alpha keeps at least as many variables (forward)", 
 })
 
 test_that("a model fitted with selection only uses selected variables", {
-  mod <- lda$new(variable_selection = "forward", alpha = 0.05)
+  mod <- LDA$new(variable_selection = "forward", alpha = 0.05)
   mod$fit(X, y)
 
   vars <- colnames(mod$coef_)
@@ -188,7 +188,7 @@ test_that("a model fitted with selection only uses selected variables", {
 # ---------------------------------------------------------------
 test_that("fit handles a factor with an unused level", {
   keep <- y != "setosa"
-  mod <- lda$new()
+  mod <- LDA$new()
   mod$fit(X[keep, ], y[keep])   # y[keep] still has the level "setosa"
 
   expect_equal(nrow(mod$coef_), 2)
@@ -200,7 +200,7 @@ test_that("fit handles a factor with an unused level", {
 # ---------------------------------------------------------------
 test_that("plot returns ggplot objects", {
   skip_if_not_installed("ggplot2")
-  mod <- lda$new()
+  mod <- LDA$new()
   mod$fit(X, y)
   expect_s3_class(mod$plot("confusion_matrix", X, y), "ggplot")
   expect_s3_class(mod$plot("probability", X[1:10, ]), "ggplot")
