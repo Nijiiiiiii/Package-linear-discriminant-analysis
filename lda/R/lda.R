@@ -8,8 +8,8 @@
 #' mod <- lda$new()
 #' mod$fit(iris[, 1:4], iris$Species)
 #' mod$predict(iris[, 1:4])
-#'
-#'
+#' mod$plot("confusion_matrix", iris[, 1:4], iris$Species)
+#' mod$plot("confidence", iris[, 1:4])
 #'
 #' @importFrom R6 R6Class
 #' @importFrom stats cov pf aggregate
