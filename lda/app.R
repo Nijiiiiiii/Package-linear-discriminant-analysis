@@ -6,7 +6,7 @@
 # Si la classe change (noms, arguments), il suffit de modifier cette partie.
 
 library(shiny)
-if (!exists("LDA")) library(lda)   # changer le nom si le package est renommé
+if (!exists("LDA")) library(lda)   
 
 
 # ---- Lien avec le package -------------------------
