@@ -89,7 +89,6 @@ lda <- R6::R6Class(classname = "lda",
                         }
                         as.matrix(X[, private$variables, drop = FALSE])
                       },
-                      prob = NA,
 
                       #Some stuff
                       lambda_wilks = function(X,y,var) {
@@ -329,8 +328,7 @@ lda <- R6::R6Class(classname = "lda",
                       #' @param y A factor with the true class of each observation. Only
                       #'   required for the confusion matrix.
                       #' @return A \code{ggplot} object.
-                      plot = function(type = c("confusion_matrix", "probability", "confidence"),
-                                      X, y = NULL) {
+                      plot = function(type = c("confusion_matrix", "probability", "confidence"), X, y = NULL) {
                         type <- match.arg(type)
 
                         # Confusion matrix
@@ -419,8 +417,6 @@ lda <- R6::R6Class(classname = "lda",
                           ggplot2::theme_minimal()
                       }
                       #score = function(X,y,metric="accuracy"){},
-                      #plot = function(type, X = NULL, y = NULL) {}, # Graphique de visualisation des résultats
-
                       #print = function(){}, #Présentation de l'objet succinte
                       #summary = function(){}, #Présentation détaillé de l'objet
                     ),
