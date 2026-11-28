@@ -10,6 +10,8 @@
 #' mod$predict(iris[, 1:4])
 #' mod$plot("confusion_matrix", iris[, 1:4], iris$Species)
 #' mod$plot("confidence", iris[, 1:4])
+#' print(mod)
+#' summary(mod)
 #'
 #' @importFrom R6 R6Class
 #' @importFrom stats cov pf aggregate
@@ -17,7 +19,7 @@
 #' @export
 #'
 
-lda <- R6::R6Class(classname = "lda",
+LDA <- R6::R6Class(classname = "LDA",
                     private = list(
                       #attribut
                       alpha = NA,
@@ -29,11 +31,13 @@ lda <- R6::R6Class(classname = "lda",
                       encoding_method = NA,
                       classes = NA,
                       variables = NA,
+                      all_variables = NA,
 
                       #methode
                       encoding = NA, #Fonction d'encodage
                       d = NA,
-                      check_data = function(X, y = NULL) {
+
+                      check_data = function(X, y = NULL, skip_unique_y = FALSE) {
                         # Vérifications de X
                         if (!is.data.frame(X) && !is.matrix(X)) {
                           stop("X must be a matrix or a data.frame.")
@@ -66,11 +70,14 @@ lda <- R6::R6Class(classname = "lda",
                             stop("X and y must have the same number of observations.")
                           }
 
-                          if (nlevels(droplevels(y)) < 2) {
-                            stop("y must contain at least two classes.")
+                          if (!skip_unique_y) {
+                            if (nlevels(droplevels(y)) < 2) {
+                              stop("y must contain at least two classes.")
+                            }
                           }
                         }
                       },
+
                       check_predict = function(X) {
                         # Is the model existing ?
                         if (!is.matrix(private$coef) ||
@@ -217,6 +224,7 @@ lda <- R6::R6Class(classname = "lda",
 
                         y <- droplevels(y)
                         X <- as.matrix(X)
+                        private$all_variables <- colnames(X)
 
                         #Encoding categorial variables part
                         #X <- private$encoding(X)
@@ -334,7 +342,7 @@ lda <- R6::R6Class(classname = "lda",
                         # Confusion matrix
                         if (type == "confusion_matrix") {
                           if (is.null(y)) stop("y is required for the confusion matrix.")
-                          private$check_data(X, y)
+                          private$check_data(X, y, TRUE)
 
                           cm_df <- as.data.frame(table(Actual = y, Predicted = self$predict(X)))
 
@@ -415,10 +423,85 @@ lda <- R6::R6Class(classname = "lda",
                             fill = "Predicted class"
                           ) +
                           ggplot2::theme_minimal()
-                      }
+                      },
+
                       #score = function(X,y,metric="accuracy"){},
-                      #print = function(){}, #Présentation de l'objet succinte
-                      #summary = function(){}, #Présentation détaillé de l'objet
+
+                      #' @description
+                      #' Print the selected variables and the coefficient matrix.
+                      #' @param ... Not used.
+                      #' @return The object itself (invisibly).
+                      print = function(...) {
+                        if (!is.matrix(private$coef)) {
+                          cat("Linear Discriminant Analysis (not fitted)\n")
+                          return(invisible(self))
+                        }
+
+                        cat("Selected variables:", paste(private$variables, collapse = ", "), "\n\n")
+                        cat("Coefficients:\n")
+                        base::print(private$coef)   # was: print(private$coef)
+
+                        invisible(self)
+                      },
+
+                      #' @description
+                      #' Print a detailed summary of the fitted model: variables, prior
+                      #' probabilities, class means, classification functions and pooled
+                      #' covariance matrix.
+                      #' @param digits Number of digits used for the display.
+                      #' @param ... Not used.
+                      #' @return A list with the displayed elements (invisibly).
+                      summary = function(digits = 4, ...) {
+                        if (!is.matrix(private$coef)) {
+                          stop("The model must be fitted before calling summary().")
+                        }
+
+                        sel <- if (is.na(private$selection_method)) {
+                          "none"
+                        } else {
+                          paste0(private$selection_method, " (alpha = ", private$alpha, ")")
+                        }
+                        removed <- setdiff(private$all_variables, private$variables)
+
+                        # Class means and priors, recovered from the stored parameters
+                        means <- private$coef %*% private$covariance
+                        priors <- exp(private$intercept + 0.5 * rowSums(private$coef * means))
+                        names(priors) <- private$classes
+                        functions <- cbind(Intercept = private$intercept, private$coef)
+
+                        cat("Linear Discriminant Analysis: summary\n")
+                        cat("=====================================\n")
+                        cat("Variable selection :", sel, "\n")
+                        cat("Variables used     :", paste(private$variables, collapse = ", "), "\n")
+                        if (length(removed) > 0) {
+                          cat("Variables removed  :", paste(removed, collapse = ", "), "\n")
+                        }
+
+                        cat("\nPrior probabilities\n")
+                        base::print(round(priors, digits))
+
+                        cat("\nClass means\n")
+                        base::print(round(means, digits))
+
+                        cat("\nClassification functions (intercept and coefficients)\n")
+                        base::print(round(functions, digits))
+                        cat("A new observation is assigned to the class with the highest score:\n")
+                        cat("  score = intercept + sum(coefficient * variable)\n")
+
+                        cat("\nPooled within-class covariance matrix\n")
+                        base::print(round(private$covariance, digits))
+
+                        invisible(list(
+                          selection_method = private$selection_method,
+                          alpha = private$alpha,
+                          variables_used = private$variables,
+                          variables_removed = removed,
+                          priors = priors,
+                          means = means,
+                          functions = functions,
+                          covariance = private$covariance
+                        ))
+                      }
                     ),
                    #Getter
                    active = list(
