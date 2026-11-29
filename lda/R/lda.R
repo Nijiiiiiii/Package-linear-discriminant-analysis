@@ -18,6 +18,14 @@
 #' mod$predict_proba(iris[1:4])
 #'
 #' mod$plot("confusion_matrix", iris[, 1:4], iris$Species)
+#' mod$score(iris[, 1:4], iris$Species, metric = "accuracy")
+#' mod$score(iris[, 1:4], iris$Species, metric = "error_rate")
+#' mod$score(iris[, 1:4], iris$Species, metric = "precision")
+#' mod$score(iris[, 1:4], iris$Species, metric = "recall")
+#' mod$score(iris[, 1:4], iris$Species, metric = "f1")
+#' mod$interpret(sort = TRUE)
+#' mod$plot("coefficients")
+
 #'
 #' @importFrom R6 R6Class
 #' @importFrom stats cov pf aggregate
@@ -343,32 +351,73 @@ LDA <- R6::R6Class(classname = "LDA",
                         }
                       },
 
+                    
                       #' @description
-                      #' Plot diagnostics of the model.
-                      #' @param type Type of plot: \code{"confusion_matrix"} (needs \code{y}),
-                      #'   \code{"probability"} (heatmap of the posterior probabilities) or
-                      #'   \code{"confidence"} (maximum posterior probability of each observation).
+                      #' Plot diagnostic and interpretation visualizations of the fitted LDA model.
+                      #'
+                      #' Four types of plots are available:
+                      #' - \code{"confusion_matrix"}: Displays the confusion matrix comparing
+                      #'   actual and predicted classes. Requires \code{y}.
+                      #' - \code{"probability"}: Displays a heatmap of the posterior probabilities
+                      #'   for each observation and class.
+                      #' - \code{"confidence"}: Displays the maximum posterior probability
+                      #'   for each observation, representing prediction confidence.
+                      #' - \code{"coefficients"}: Displays the standardized discriminant
+                      #'   coefficients as horizontal bar plots, with a separate panel
+                      #'   for each class. Positive and negative contributions are
+                      #'   distinguished by color.
+                      #'
+                      #' @param type Type of plot. Must be one of
+                      #'   \code{"confusion_matrix"}, \code{"probability"},
+                      #'   \code{"confidence"} or \code{"coefficients"}.
+                      #'   Defaults to \code{"confusion_matrix"}.
                       #' @param X A data.frame or matrix of explanatory variables.
-                      #' @param y A factor with the true class of each observation. Only
-                      #'   required for the confusion matrix.
-                      #' @return A \code{ggplot} object.
-                      plot = function(type = c("confusion_matrix", "probability", "confidence"), X, y = NULL) {
-                        type <- match.arg(type)
+                      #'   Required for \code{"confusion_matrix"}, \code{"probability"}
+                      #'   and \code{"confidence"}. Not required for \code{"coefficients"}.
+                      #' @param y A factor containing the true class labels of each observation.
+                      #'   Only required for \code{"confusion_matrix"}.
+                      #'
+                      #' @return A \code{ggplot} object representing the requested visualization.
 
+                     
+                      plot = function(
+                        type = c("confusion_matrix", "probability", "confidence", "coefficients"),
+                        X = NULL,
+                        y = NULL
+                      ) {
+                      
+                        type <- match.arg(type)
+                      
                         # Confusion matrix
                         if (type == "confusion_matrix") {
-                          if (is.null(y)) stop("y is required for the confusion matrix.")
+                      
+                          if (is.null(y)) {
+                            stop("y is required for the confusion matrix.")
+                          }
+                      
                           private$check_data(X, y, TRUE)
-
-                          cm_df <- as.data.frame(table(Actual = y, Predicted = self$predict(X)))
-
+                      
+                          cm_df <- as.data.frame(
+                            table(
+                              Actual = y,
+                              Predicted = self$predict(X)
+                            )
+                          )
+                      
                           return(
                             ggplot2::ggplot(
                               cm_df,
-                              ggplot2::aes(x = .data$Predicted, y = .data$Actual, fill = .data$Freq)
+                              ggplot2::aes(
+                                x = .data$Predicted,
+                                y = .data$Actual,
+                                fill = .data$Freq
+                              )
                             ) +
                               ggplot2::geom_tile(color = "white") +
-                              ggplot2::geom_text(ggplot2::aes(label = .data$Freq), size = 5) +
+                              ggplot2::geom_text(
+                                ggplot2::aes(label = .data$Freq),
+                                size = 5
+                              ) +
                               ggplot2::labs(
                                 title = "Confusion Matrix",
                                 x = "Predicted class",
@@ -378,30 +427,95 @@ LDA <- R6::R6Class(classname = "LDA",
                               ggplot2::theme_minimal()
                           )
                         }
-
+                      
+                        # Discriminant coefficients
+                        if (type == "coefficients") {
+                      
+                          # Retrieve standardized coefficients
+                          interpretation <- self$interpret()
+                      
+                          # Build the coefficient plot
+                          return(
+                            ggplot2::ggplot(
+                              interpretation,
+                              ggplot2::aes(
+                                x = .data$Variable,
+                                y = .data$Standardized_Coefficient,
+                                fill = .data$Direction
+                              )
+                            ) +
+                              ggplot2::geom_col(width = 0.7) +
+                              ggplot2::geom_hline(
+                                yintercept = 0,
+                                color = "black",
+                                linewidth = 0.4
+                              ) +
+                              ggplot2::coord_flip() +
+                              ggplot2::facet_wrap(
+                                ~ Class,
+                                scales = "free_y"
+                              ) +
+                              ggplot2::scale_fill_manual(
+                                values = c(
+                                  "Positive" = "#4389C7",
+                                  "Negative" = "#D97777",
+                                  "Neutral" = "grey70"
+                                )
+                              ) +
+                              ggplot2::labs(
+                                title = "Standardized Discriminant Coefficients",
+                                x = "Variables",
+                                y = "Standardized Coefficient",
+                                fill = "Direction"
+                              ) +
+                              ggplot2::theme_minimal() +
+                              ggplot2::theme(
+                                plot.title = ggplot2::element_text(
+                                  hjust = 0.5,
+                                  face = "bold"
+                                ),
+                                legend.position = "bottom"
+                              )
+                          )
+                        }
+                      
+                        # Check input data for probability and confidence plots
+                        if (is.null(X)) {
+                          stop("X is required for this plot type.")
+                        }
+                      
                         # Posterior probabilities (K x n matrix)
                         probabilities <- self$predict_proba(X)
+                      
                         n <- ncol(probabilities)
                         K <- nrow(probabilities)
-
+                      
                         # Heatmap of the probabilities
                         if (type == "probability") {
+                      
                           prob_long <- data.frame(
                             Observation = rep(seq_len(n), times = K),
-                            Class = factor(rep(rownames(probabilities), each = n),
-                                           levels = rownames(probabilities)),
+                            Class = factor(
+                              rep(rownames(probabilities), each = n),
+                              levels = rownames(probabilities)
+                            ),
                             Probability = as.vector(t(probabilities))
                           )
-
+                      
                           return(
                             ggplot2::ggplot(
                               prob_long,
-                              ggplot2::aes(x = .data$Class, y = .data$Observation,
-                                           fill = .data$Probability)
+                              ggplot2::aes(
+                                x = .data$Class,
+                                y = .data$Observation,
+                                fill = .data$Probability
+                              )
                             ) +
                               ggplot2::geom_tile(color = "white") +
                               ggplot2::geom_text(
-                                ggplot2::aes(label = round(.data$Probability, 3))
+                                ggplot2::aes(
+                                  label = round(.data$Probability, 3)
+                                )
                               ) +
                               ggplot2::labs(
                                 title = "Predicted probabilities",
@@ -412,37 +526,245 @@ LDA <- R6::R6Class(classname = "LDA",
                               ggplot2::theme_minimal()
                           )
                         }
-
+                      
                         # Confidence of the predictions
                         confidence_df <- data.frame(
                           Observation = seq_len(n),
-                          Predicted = factor(rownames(probabilities)[apply(probabilities, 2, which.max)],
-                                             levels = rownames(probabilities)),
-                          Confidence = apply(probabilities, 2, max)   # max over classes, per observation
+                          Predicted = factor(
+                            rownames(probabilities)[
+                              apply(probabilities, 2, which.max)
+                            ],
+                            levels = rownames(probabilities)
+                          ),
+                          Confidence = apply(probabilities, 2, max)
                         )
-
-                        ggplot2::ggplot(
-                          confidence_df,
-                          ggplot2::aes(x = .data$Observation, y = .data$Confidence,
-                                       fill = .data$Predicted)
-                        ) +
-                          ggplot2::geom_col() +
-                          ggplot2::geom_text(
-                            ggplot2::aes(label = round(.data$Confidence, 3)),
-                            vjust = -0.5
+                      
+                        return(
+                          ggplot2::ggplot(
+                            confidence_df,
+                            ggplot2::aes(
+                              x = .data$Observation,
+                              y = .data$Confidence,
+                              fill = .data$Predicted
+                            )
                           ) +
-                          ggplot2::ylim(0, 1.1) +
-                          ggplot2::labs(
-                            title = "Prediction confidence",
-                            x = "Observation",
-                            y = "Maximum predicted probability",
-                            fill = "Predicted class"
-                          ) +
-                          ggplot2::theme_minimal()
+                            ggplot2::geom_col() +
+                            ggplot2::geom_text(
+                              ggplot2::aes(
+                                label = round(.data$Confidence, 3)
+                              ),
+                              vjust = -0.5
+                            ) +
+                            ggplot2::ylim(0, 1.1) +
+                            ggplot2::labs(
+                              title = "Prediction confidence",
+                              x = "Observation",
+                              y = "Maximum predicted probability",
+                              fill = "Predicted class"
+                            ) +
+                            ggplot2::theme_minimal()
+                        )
                       },
 
-                      #score = function(X,y,metric="accuracy"){},
+                      
+                      
+                       #' @description
+                      #' Evaluate the performance of the fitted LDA model using
+                      #' different classification metrics.
+                      #'
+                      #' @param X A matrix or data.frame containing the observations
+                      #' to evaluate.
+                      #' @param y A factor containing the true class labels.
+                      #' @param metric The evaluation metric to compute.
+                      #' Must be one of "accuracy", "error_rate", "precision",
+                      #' "recall" or "f1". Defaults to "accuracy".
+                      #'
+                      #' @return A numeric value between 0 and 1 representing
+                      #' the requested performance metric.
+                      #'
+                      #' @examples
+                      #' model$score(X_test, y_test)
+                      #' model$score(X_test, y_test, metric = "f1")
+                      score = function(X, y, metric = c("accuracy",
+                                                "error_rate",
+                                                "precision",
+                                                "recall",
+                                                "f1")) {
+              
+                          # 1. Vérification de la métrique demandée
+                          metric <- match.arg(metric)
+              
+                          # 2. Vérification des données
+                          private$check_data(X, y, skip_unique_y = TRUE)
+              
+                          # 3. Prédiction
+                          # Cette étape vérifie également que le modèle est entraîné
+                          predictions <- self$predict(X)
+              
+                          # 4. Vérification des classes
+                          unknown_classes <- setdiff(
+                          unique(as.character(y)),
+                          as.character(private$classes)
+                      )
+              
+                          if (length(unknown_classes) > 0) {
+                          stop(
+                          "y contains classes that were not present during model training: ",
+                          paste(unknown_classes, collapse = ", "),
+                          call. = FALSE
+                          )
+                          }
+              
+                              # 5. Construction de la matrice de confusion
+                              confusion <- table(
+                              Actual = factor(as.character(y),
+                                          levels = private$classes),
+                          Predicted = factor(as.character(predictions),
+                                             levels = private$classes)
+                        )
+                      
+                        # 6. Accuracy et Error rate
+                        accuracy <- sum(diag(confusion)) / sum(confusion)
+                      
+                        if (metric == "accuracy") {
+                          return(unname(accuracy))
+                        }
+                      
+                        if (metric == "error_rate") {
+                          return(unname(1 - accuracy))
+                        }
+                      
+                        # 7. Calcul des métriques par classe
+                        TP <- diag(confusion)
+                        actual_totals <- rowSums(confusion)
+                        predicted_totals <- colSums(confusion)
+                      
+                        # Precision
+                        precision <- numeric(length(TP))
+                        valid_precision <- predicted_totals > 0
+                      
+                        precision[valid_precision] <-
+                          TP[valid_precision] / predicted_totals[valid_precision]
+                      
+                        # Recall
+                        recall <- numeric(length(TP))
+                        valid_recall <- actual_totals > 0
+                      
+                        recall[valid_recall] <-
+                          TP[valid_recall] / actual_totals[valid_recall]
+                      
+                        # F1-score
+                        f1 <- numeric(length(TP))
+                        valid_f1 <- (precision + recall) > 0
+                      
+                        f1[valid_f1] <-
+                          2 * precision[valid_f1] * recall[valid_f1] /
+                          (precision[valid_f1] + recall[valid_f1])
+                      
+                        # 8. Macro averaging
+                        # On considère les classes réellement présentes dans y
+                        if (metric == "precision") {
+                          return(unname(mean(precision[valid_recall])))
+                        }
+                      
+                        if (metric == "recall") {
+                          return(unname(mean(recall[valid_recall])))
+                        }
+                      
+                        if (metric == "f1") {
+                          return(unname(mean(f1[valid_recall])))
+                        }
+                      },
+                      
+                      
+                      #' @description
+                      #' Interpret the fitted LDA model by displaying the
+                      #' discriminant coefficients of each variable for each class.
+                      #' Both raw and standardized coefficients are returned.
+                      #'
+                      #' Standardized coefficients are computed using the pooled
+                      #' within-class standard deviation of each variable.
+                      #'
+                      #' @param sort Whether to sort the results by the absolute
+                      #' standardized coefficient in decreasing order.
+                      #' Defaults to FALSE.
+                      #' @return A data.frame containing the variable names, classes,
+                      #' raw coefficients, standardized coefficients and contribution
+                      #' directions.
+                      #'
+                      #' @examples
+                      #' model$interpret()
+                      interpret = function(sort = FALSE) {
 
+                        # 1. Check whether the model has been fitted
+                        if (is.null(private$coef) ||
+                            is.null(private$covariance) ||
+                            is.null(private$classes) ||
+                            is.null(private$variables)) {
+                          stop(
+                            "The model must be fitted before interpreting it.",
+                            call. = FALSE
+                          )
+                        }
+
+                        # 2. Retrieve coefficients and variable names
+                        coefficients <- private$coef
+
+                        # Ensure consistent matrix dimensions and names
+                        rownames(coefficients) <- private$classes
+                        colnames(coefficients) <- private$variables
+
+                        # 3. Compute pooled within-class standard deviations
+                        pooled_sd <- sqrt(diag(private$covariance))
+                        names(pooled_sd) <- private$variables
+
+                        # 4. Compute standardized coefficients
+                        standardized_coef <- sweep(
+                          coefficients,
+                          2,
+                          pooled_sd,
+                          "*"
+                        )
+
+                        # 5. Build the interpretation table
+                        result <- data.frame(
+                          Class = rep(private$classes,
+                                      times = length(private$variables)),
+                          Variable = rep(private$variables,
+                                         each = length(private$classes)),
+                          Coefficient = as.vector(coefficients),
+                          Standardized_Coefficient =
+                            as.vector(standardized_coef),
+                          Direction = ifelse(
+                            as.vector(coefficients) > 0,
+                            "Positive",
+                            ifelse(
+                              as.vector(coefficients) < 0,
+                              "Negative",
+                              "Neutral"
+                            )
+                          ),
+                          stringsAsFactors = FALSE
+                        )
+
+                        # 6. Optional sorting by standardized coefficient magnitude
+                        if (sort) {
+                          result <- result[
+                            order(
+                              result$Class,
+                              -abs(result$Standardized_Coefficient)
+                            ),
+                          ]
+                        }
+
+                        return(result)
+                      },
+
+
+                      
+                      
+                      
+                      
                       #' @description
                       #' Print the selected variables and the coefficient matrix.
                       #' @param ... Not used.
@@ -714,3 +1036,26 @@ LDA <- R6::R6Class(classname = "LDA",
                      }
                    )
 )
+
+mod <- LDA$new(variable_selection = "forward", alpha = 0.001)
+mod$fit(iris[1:4],iris$Species)
+mod$score
+
+#mod$variables_
+#'
+#print(mod)
+#summary(mod)
+#mod$coef_
+#mod$covariance_
+#'
+mod$predict(iris[1:4])
+mod$predict_proba(iris[1:4])
+#'
+mod$plot("confusion_matrix", iris[, 1:4], iris$Species)
+
+mod$interpret(sort = TRUE)
+
+mod$plot("coefficients")
+
+
+
