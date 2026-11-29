@@ -1037,25 +1037,25 @@ LDA <- R6::R6Class(classname = "LDA",
                    )
 )
 
-mod <- LDA$new(variable_selection = "forward", alpha = 0.001)
-mod$fit(iris[1:4],iris$Species)
-mod$score
+# mod <- LDA$new(variable_selection = "forward", alpha = 0.001)
+# mod$fit(iris[1:4],iris$Species)
+# mod$score
 
-#mod$variables_
-#'
-#print(mod)
-#summary(mod)
-#mod$coef_
-#mod$covariance_
-#'
-mod$predict(iris[1:4])
-mod$predict_proba(iris[1:4])
-#'
-mod$plot("confusion_matrix", iris[, 1:4], iris$Species)
+# #mod$variables_
+# #'
+# #print(mod)
+# #summary(mod)
+# #mod$coef_
+# #mod$covariance_
+# #'
+# mod$predict(iris[1:4])
+# mod$predict_proba(iris[1:4])
+# #'
+# mod$plot("confusion_matrix", iris[, 1:4], iris$Species)
 
-mod$interpret(sort = TRUE)
+# mod$interpret(sort = TRUE)
 
-mod$plot("coefficients")
+# mod$plot("coefficients")
 
 
 
